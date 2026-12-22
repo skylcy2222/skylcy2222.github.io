@@ -4197,6 +4197,9 @@
         const speedScale = this.floor <= 3
           ? [1.0, 1.05, 1.1][campaignIndex]
           : 1.1 + Math.min(0.32, endlessDepth * 0.006);
+        const endingHpScale = this.floor >= 4 && this.currentEnding === 'secret' ? 1.1 : 1;
+        const endingDamageScale = this.floor >= 4 && this.currentEnding === 'inheritance' ? 1.12 : 1;
+        const endingSpeedScale = this.floor >= 4 && this.currentEnding === 'equilibrium' ? 1.08 : 1;
         const cfg = {
           slime:         { hp: 58,  spd: 48, dmg: 14, range: 26,  size: 16, gold: 10, shards: 1 },
           skeleton:      { hp: 82,  spd: 56, dmg: 18, range: 24,  size: 16, gold: 14, shards: 2 },
@@ -4213,10 +4216,10 @@
 
         this.enemies.push({
           kind, x, y, vx: 0, vy: 0,
-          hp: Math.round(cfg.hp * (kind.startsWith('boss_') ? bossScale : hpScale)),
-          maxHp: Math.round(cfg.hp * (kind.startsWith('boss_') ? bossScale : hpScale)),
-          spd: cfg.spd * speedScale,
-          dmg: Math.round(cfg.dmg * damageScale),
+          hp: Math.round(cfg.hp * (kind.startsWith('boss_') ? bossScale : hpScale) * endingHpScale),
+          maxHp: Math.round(cfg.hp * (kind.startsWith('boss_') ? bossScale : hpScale) * endingHpScale),
+          spd: cfg.spd * speedScale * endingSpeedScale,
+          dmg: Math.round(cfg.dmg * damageScale * endingDamageScale),
           range: cfg.range,
           size: cfg.size,
           gold: cfg.gold,
@@ -5064,7 +5067,7 @@
 
         if (kind === 'ALTAR') {
           title.textContent = '심연의 유물 제단';
-          sub.textContent = '영구 시너지 유물 1개를 선택하세요.';
+          sub.textContent = '이번 탐험에 적용될 유물 1개를 선택하세요.';
           closeBtn.classList.add('hidden');
           const pool = RELICS.filter(r => !this.hasRelic(r.id));
           const picks = [];
@@ -5316,6 +5319,15 @@
           }
         };
         const ending = endings[endingId];
+        const branchEpilogue = [
+          choices.catacombs === 'release'
+            ? '해방된 봉인의 잔향은 새벽까지 세계 곳곳에 남아 망자들의 기억을 흔들었다.'
+            : '봉인은 유지되었고, 지하묘지의 수호자들은 다시 깊은 잠에 들었다.',
+          choices.magma === 'absorb'
+            ? '거신의 불꽃은 기사의 심장에 남아 새로운 시대의 불씨가 되었다.'
+            : '정화된 불꽃은 피난처의 모닥불로 옮겨져 길 잃은 이들의 귀환을 비추었다.'
+        ];
+        ending.body += '\\n\\n' + branchEpilogue.join(' ');
         this.currentEnding = endingId;
         this.meta.lastEnding = endingId;
         this.meta.unlockedEndings = [...new Set([...this.meta.unlockedEndings, endingId])];
@@ -5360,58 +5372,6 @@
         }
         this.updateHud();
         showToast('선택이 기록되었습니다.');
-      }
-
-      showEnding() {
-        const choices = this.runChoices;
-        let endingId = 'radiance';
-        if (choices.catacombs === 'release' && choices.magma === 'absorb' && choices.sanctum === 'balance') {
-          endingId = 'secret';
-        } else if (choices.sanctum === 'inherit') {
-          endingId = 'inheritance';
-        } else if (choices.sanctum === 'balance') {
-          endingId = 'equilibrium';
-        }
-
-        const endings = {
-          radiance: {
-            title: 'ENDING I · 되살아난 여명',
-            subtitle: '성역의 구원',
-            body: '세 조각이 하나로 합쳐지며 노말의 프리즘이 다시 빛을 되찾았다. 황혼의 피난처 위로 아침이 찾아오고, 살아남은 이들은 잃어버린 형태와 이름을 되찾기 시작한다.'
-          },
-          inheritance: {
-            title: 'ENDING II · 왕좌의 그림자',
-            subtitle: '심연의 계승',
-            body: '프리즘은 복원되지 않았다. 대신 그림자 기사는 말라코르의 왕좌에 앉아 심연의 힘을 자신의 것으로 만들었다. 세계는 구원받지 못했지만, 새로운 질서가 시작되었다.'
-          },
-          equilibrium: {
-            title: 'ENDING III · 깨진 저울',
-            subtitle: '빛과 어둠의 공존',
-            body: '빛도 어둠도 완전히 사라지지 않았다. 불완전한 균형 속에서 세계는 계속 흔들리지만, 어느 한쪽도 모든 것을 지배하지 못하게 되었다.'
-          },
-          secret: {
-            title: 'SECRET ENDING · 평면 너머',
-            subtitle: '아직 기록되지 않은 진실',
-            body: '봉인을 해방하고 불꽃을 흡수한 뒤 두 힘을 조율했다. 그 순간 세계는 자신이 갇혀 있던 평면의 경계를 드러냈다. 프리즘은 세계를 복원하는 열쇠가 아니라, 바깥으로 향하는 문이었다.'
-          }
-        };
-        const ending = endings[endingId];
-        this.currentEnding = endingId;
-        this.meta.lastEnding = endingId;
-        this.meta.unlockedEndings = [...new Set([...this.meta.unlockedEndings, endingId])];
-        this.meta.maxUnlockedFloor = Math.max(4, this.meta.maxUnlockedFloor);
-        this.meta.bestEndlessFloor = Math.max(3, this.meta.bestEndlessFloor);
-        document.getElementById('endingTitle').textContent = ending.title;
-        document.getElementById('endingSubtitle').textContent = ending.subtitle;
-        document.getElementById('endingBody').textContent = ending.body;
-        document.getElementById('endingChoiceLine').textContent =
-          `지하묘지: ${choices.catacombs || '미선택'} · 용암 성채: ${choices.magma || '미선택'} · 공허의 성소: ${choices.sanctum || '미선택'}`;
-        document.getElementById('endingUnlockLine').textContent =
-          `해금한 엔딩 ${this.meta.unlockedEndings.length}/4 · 무한 심연 B4F+ 해금`;
-        document.getElementById('endingModal').classList.remove('hidden');
-        this.state = 'ENDING';
-        this.sfx.stopBgm();
-        this.saveLocal();
       }
 
       triggerGameOver() {
