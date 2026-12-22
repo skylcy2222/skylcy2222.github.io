@@ -3102,7 +3102,7 @@
         if (!this.gl) throw new Error('WebGL을 지원하지 않는 브라우저입니다.');
 
         this.maxQuads = 2400;
-        // 정점당 8 floats: x, y, u, v, r, g, b, a
+        // 정점당 9 floats: x, y, u, v, r, g, b, a, material
         this.verts = new Float32Array(this.maxQuads * 6 * 9);
         this.vertCount = 0;
 
@@ -3399,7 +3399,7 @@
         const u1 = flipX ? reg.u0 : reg.u1;
         const v0 = reg.v0, v1 = reg.v1;
 
-        let idx = this.vertCount * 8;
+        let idx = this.vertCount * 9;
         const v = this.verts;
         // Triangle 1
         v[idx++] = x0; v[idx++] = y0; v[idx++] = u0; v[idx++] = v0; v[idx++] = r; v[idx++] = g; v[idx++] = b; v[idx++] = a; v[idx++] = material;
@@ -3425,7 +3425,7 @@
         const v0 = flipY ? reg.v1 : reg.v0;
         const v1 = flipY ? reg.v0 : reg.v1;
 
-        let idx = this.vertCount * 8;
+        let idx = this.vertCount * 9;
         const v = this.verts;
         v[idx++] = p0[0]; v[idx++] = p0[1]; v[idx++] = u0; v[idx++] = v0; v[idx++] = r; v[idx++] = g; v[idx++] = b; v[idx++] = a; v[idx++] = material;
         v[idx++] = p1[0]; v[idx++] = p1[1]; v[idx++] = u1; v[idx++] = v0; v[idx++] = r; v[idx++] = g; v[idx++] = b; v[idx++] = a; v[idx++] = material;
