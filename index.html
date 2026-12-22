@@ -134,7 +134,32 @@
       box-shadow: 0 0 0 1px #fbbf24, inset 0 0 18px rgba(251, 191, 36, 0.16);
     }
   </style>
-</head>
+<style>
+    #quantityDialog[hidden] { display: none !important; }
+    #quantityDialog { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: #07050dcc; }
+    .quantity-panel { width: min(100%, 360px); padding: 22px; border-radius: 16px; }
+    .quantity-panel h2 { color: #fcd34d; font-size: 17px; margin: 0 0 8px; }
+    .quantity-panel p { font-size: 12px; color: #cbd5e1; margin: 6px 0 14px; }
+    .quantity-row, .quantity-actions { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    .quantity-row button, .quantity-actions button { padding: 8px 12px; border-radius: 8px; color: #f8fafc; }
+    #quantityValue { width: 72px; min-width: 0; background: #171126; color: #fff; border: 2px solid #6b589c; border-radius: 8px; padding: 8px; text-align: center; font: inherit; user-select: text; }
+    .quantity-actions { justify-content: flex-end; }
+    #quantityTotal { color: #fbbf24; font-weight: bold; }
+    #quantityDialog button:disabled { opacity: .45; cursor: not-allowed; }
+    #choiceModal .rpg-panel { max-height: 90vh; overflow-y: auto; }
+  </style><style>
+  .rpg-panel, .rpg-btn, .rpg-btn-gold, .keycap, .tab-btn,
+  #settingsModal select, #settingsModal input, #quantityValue {
+    border-radius: 0 !important;
+  }
+  .rpg-panel { box-shadow: 0 0 0 2px #090612, 0 0 0 4px #483a6e, 0 8px 0 4px #090612 !important; }
+  .rpg-btn { background-image: none; background-color: #281e42; }
+  .rpg-btn-gold { background: #85440d; }
+  .rpg-btn:focus-visible, button:focus-visible { outline: 2px solid #fbbf24; outline-offset: 3px; }
+  #settingsModal input[type=range] { image-rendering: pixelated; }
+  .save-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 0; }
+  .save-controls button { padding: 8px 12px; color: #fde68a; }
+</style></head>
 <body class="relative w-screen h-screen overflow-hidden bg-[#07050d]">
 
   <!-- ==================== 1. 게임 캔버스 레이어 ==================== -->
@@ -368,6 +393,23 @@
     </div>
   </div>
 
+  <div id="quantityDialog" hidden role="dialog" aria-modal="true" aria-labelledby="quantityTitle">
+    <div class="rpg-panel quantity-panel">
+      <h2 id="quantityTitle">구매 수량</h2>
+      <p id="quantityDesc"></p>
+      <div class="quantity-row">
+        <button id="quantityMinus" class="rpg-btn" type="button" aria-label="수량 줄이기">−</button>
+        <input id="quantityValue" type="number" min="1" max="99" step="1" value="1" aria-label="구매 수량">
+        <button id="quantityPlus" class="rpg-btn" type="button" aria-label="수량 늘리기">+</button>
+        <button id="quantityMax" class="rpg-btn" type="button">최대</button>
+      </div>
+      <p id="quantityTotal" aria-live="polite"></p>
+      <div class="quantity-actions">
+        <button id="quantityCancel" class="rpg-btn" type="button">취소</button>
+        <button id="quantityConfirm" class="rpg-btn rpg-btn-gold" type="button">구매</button>
+      </div>
+    </div>
+  </div>
   <!-- ==================== 5-B. 마을 대장간 (무기 제작/장착/강화) 모달 ==================== -->
   <div id="blacksmithModal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm">
     <div class="rpg-panel rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-amber-500/70">
@@ -496,6 +538,12 @@
 
         <!-- 탭 1: 그래픽 & 노말맵 -->
         <div id="tabGraphics" class="tab-pane space-y-3.5">
+          <section class="save-controls">
+            <strong>로컬 저장</strong>
+            <span id="saveStatus" role="status">자동 저장 활성</span>
+            <button id="saveNow" class="rpg-btn" type="button">지금 저장</button>
+            <button id="resetSave" class="rpg-btn" type="button">저장 초기화</button>
+          </section>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="bg-[#140f24] border border-slate-700/70 rounded-lg p-3 flex flex-col gap-1.5">
               <span class="text-slate-300 font-bold">노말맵 렌더링 모드 (단축키 N)</span>
@@ -3458,6 +3506,7 @@
           upgrades: { atk: 0, hp: 0, gold: 0, cdr: 0 }
         };
 
+        this.loadLocalSave();
         this.inTown = true;
         this.floor = 1;
         this.roomNum = 1;
@@ -3520,7 +3569,7 @@
       }
 
       initPlayer(preserveGold = false) {
-        const prevGold = preserveGold && this.player ? this.player.gold : (30 + this.meta.upgrades.gold * 25);
+        const prevGold = preserveGold && this.player ? this.player.gold : (this.savedTownGold ?? (30 + this.meta.upgrades.gold * 25));
         const maxHp = 100 + this.meta.upgrades.hp * 20;
         this.player = {
           x: 0, y: 0,
@@ -3564,6 +3613,47 @@
         if (this.hasRelic('crimson_edge')) atk *= 1.3;
         if (this.hasRelic('greed_coin')) atk += Math.floor(this.player.gold / 30) * 2;
         return Math.round(atk);
+      }
+
+      loadLocalSave() {
+        try {
+          const raw = localStorage.getItem('crypt-normal-save-v1');
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (data.version !== 1 || !data.meta || typeof data.meta !== 'object') return;
+          const m = data.meta;
+          const num = (v, fallback, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : fallback;
+          this.meta.soulShards = num(m.soulShards, 15, 10000000);
+          this.meta.shardsCollected = num(m.shardsCollected, 0, 3);
+          this.meta.maxUnlockedFloor = Math.max(1, num(m.maxUnlockedFloor, 1, 3));
+          this.meta.seenPrologue = m.seenPrologue === true;
+          const ids = WEAPONS.map(w => w.id);
+          this.meta.unlockedWeapons = [...new Set(['runeblade', ...(Array.isArray(m.unlockedWeapons) ? m.unlockedWeapons.filter(id => ids.includes(id)) : [])])];
+          this.meta.equippedWeapon = this.meta.unlockedWeapons.includes(m.equippedWeapon) ? m.equippedWeapon : 'runeblade';
+          for (const id of Object.keys(this.meta.weaponLevels)) this.meta.weaponLevels[id] = num(m.weaponLevels?.[id], 0, 100);
+          for (const key of Object.keys(this.meta.upgrades)) this.meta.upgrades[key] = num(m.upgrades?.[key], 0, 100);
+          this.savedTownGold = num(data.townGold, 30, 10000000);
+          if (data.settings && typeof data.settings === 'object') {
+            for (const key of Object.keys(SETTINGS)) {
+              const v = data.settings[key];
+              if (typeof v === typeof SETTINGS[key] && (typeof v !== 'number' || Number.isFinite(v))) SETTINGS[key] = v;
+            }
+          }
+        } catch (err) { console.warn('Local save unavailable', err); }
+      }
+
+      saveLocal() {
+        const status = document.getElementById('saveStatus');
+        try {
+          const townGold = this.inTown && this.player ? this.player.gold : (this.savedTownGold ?? 30 + this.meta.upgrades.gold * 25);
+          localStorage.setItem('crypt-normal-save-v1', JSON.stringify({
+            version: 1, meta: this.meta, settings: SETTINGS, townGold
+          }));
+          this.savedTownGold = townGold;
+          if (status) status.textContent = '저장 완료 · ' + new Date().toLocaleTimeString();
+        } catch (err) {
+          if (status) status.textContent = '저장 실패 · 브라우저 저장소 확인';
+        }
       }
 
       enterTown(fromRun = false) {
@@ -4384,6 +4474,7 @@
       }
 
       damageEnemy(e, amount, isCrit, kx, ky, customColor = null) {
+        if (e.kind !== 'dummy' && e.hp <= 0) return;
         if (e.kind === 'dummy') {
           e.flashTimer = 0.14;
           this.bumpCombo(1);
@@ -4395,13 +4486,25 @@
 
         e.hp -= amount;
         e.flashTimer = 0.12;
-        e.vx += kx * (e.isBoss ? 30 : 95);
-        e.vy += ky * (e.isBoss ? 30 : 95);
+        // Keep hit impulses independent of attack movement.
+        const strength = e.isBoss ? 35 : (isCrit ? 165 : 120);
+        e.hitVx = (e.hitVx || 0) + kx * strength;
+        e.hitVy = (e.hitVy || 0) + ky * strength;
+        const speed = Math.hypot(e.hitVx, e.hitVy);
+        if (speed > 240) {
+          e.hitVx *= 240 / speed;
+          e.hitVy *= 240 / speed;
+        }
+        if (!e.isBoss && (kx || ky)) e.recoilTimer = Math.max(e.recoilTimer || 0, isCrit ? 0.10 : 0.065);
         this.bumpCombo(1);
 
         const col = customColor || (isCrit ? '#fde047' : '#f8fafc');
         this.addFloatingText(e.x, e.y - 12, isCrit ? `${amount}!` : `${amount}`, col, isCrit ? 12 : 10);
         this.spawnParticles(e.x, e.y, isCrit ? '#fde047' : '#fb7185', isCrit ? 8 : 5);
+        if (isCrit) {
+          this.shockwaves.push({ x: e.x, y: e.y, radius: 3, maxRadius: 22,
+            color: '#fde047', life: 0.14, maxLife: 0.14 });
+        }
 
         if (e.hp <= 0) {
           this.stats.kills++;
@@ -4767,23 +4870,75 @@
               </div>
               <div class="text-[11px] font-bold text-amber-400 mt-2">${it.cost} G</div>
             `;
-            card.onclick = () => {
-              if (this.player.gold < it.cost) {
-                showToast('골드가 부족합니다.');
-                return;
-              }
-              this.player.gold -= it.cost;
-              it.buy();
-              this.sfx.play('coin');
-              this.updateHud();
+            card.onclick = () => this.openShopQuantity(it, card, () => {
               sub.textContent = `보유 골드: ${this.player.gold} G`;
-              showToast(`${it.name} 구매 완료!`);
-            };
+            });
             grid.appendChild(card);
           }
         }
 
         modal.classList.remove('hidden');
+      }
+
+      openShopQuantity(item, trigger, refresh) {
+        const get = id => document.getElementById(id);
+        const dialog = get('quantityDialog'), value = get('quantityValue');
+        const confirm = get('quantityConfirm'), minus = get('quantityMinus');
+        const plus = get('quantityPlus'), maxButton = get('quantityMax');
+        const limit = () => Math.max(0, Math.min(99, Math.floor(this.player.gold / item.cost)));
+        const read = () => {
+          const n = Number(value.value);
+          return Number.isFinite(n) ? Math.max(1, Math.min(Math.max(1, limit()), Math.floor(n))) : 1;
+        };
+        const refreshTotal = () => {
+          const n = read();
+          get('quantityTotal').textContent = '합계 ' + (n * item.cost) + ' G · 보유 ' + this.player.gold + ' G';
+          confirm.disabled = limit() < n;
+          minus.disabled = n <= 1;
+          plus.disabled = n >= limit();
+          maxButton.disabled = limit() === 0;
+        };
+        const set = n => { value.value = String(Math.max(1, Math.min(Math.max(1, limit()), n))); refreshTotal(); };
+        const close = () => {
+          dialog.hidden = true;
+          document.removeEventListener('keydown', onKey, true);
+          trigger.focus();
+        };
+        const onKey = event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            close();
+          }
+        };
+        get('quantityTitle').textContent = item.name + ' · 수량 선택';
+        get('quantityDesc').textContent = item.desc + ' · 개당 ' + item.cost + ' G';
+        value.max = String(Math.max(1, limit()));
+        value.oninput = () => {
+          if (value.value !== '' && (Number(value.value) > limit() || Number(value.value) < 1)) set(read());
+          else refreshTotal();
+        };
+        value.onchange = () => set(read());
+        minus.onclick = () => set(read() - 1);
+        plus.onclick = () => set(read() + 1);
+        maxButton.onclick = () => set(limit());
+        get('quantityCancel').onclick = close;
+        confirm.onclick = () => {
+          const n = read();
+          if (this.state !== 'CHOICE' || n > limit()) { refreshTotal(); return; }
+          this.player.gold -= n * item.cost;
+          for (let i = 0; i < n; i++) item.buy();
+          this.sfx.play('coin');
+          this.updateHud();
+          refresh();
+          close();
+          showToast(item.name + ' ' + n + '개 구매 완료!');
+        };
+        dialog.hidden = false;
+        document.addEventListener('keydown', onKey, true);
+        set(1);
+        value.focus();
+        value.select();
       }
 
       applyRelic(rel) {
@@ -5106,6 +5261,17 @@
         if (e.slowTimer > 0) e.slowTimer -= dt;
         if (e.attackCd > 0) e.attackCd -= dt;
 
+        // Integrate the decaying hit impulse separately from lunges.
+        if (e.hitVx || e.hitVy) {
+          const decay = Math.exp(-9 * dt);
+          const travel = (1 - decay) / 9;
+          this.moveWithCollision(e, e.hitVx * travel, e.hitVy * travel, e.size * 0.36);
+          e.hitVx *= decay;
+          e.hitVy *= decay;
+          if (Math.hypot(e.hitVx, e.hitVy) < 0.5) e.hitVx = e.hitVy = 0;
+        }
+        if (e.recoilTimer > 0) e.recoilTimer -= dt;
+
         // 넉백/돌진 속도 적용 및 감쇠
         if (Math.abs(e.vx) > 0.5 || Math.abs(e.vy) > 0.5) {
           this.moveWithCollision(e, e.vx * dt, e.vy * dt, e.size * 0.36);
@@ -5123,6 +5289,7 @@
           return;
         }
 
+        if (e.recoilTimer > 0) return;
         const d = dist(e.x, e.y, p.x, p.y);
         const ang = Math.atan2(p.y - e.y, p.x - e.x);
         e.facing = Math.cos(ang) >= 0 ? 1 : -1;
@@ -6211,6 +6378,19 @@
     window.onload = () => {
       try {
         const game = new Game();
+        document.getElementById('saveNow').onclick = () => game.saveLocal();
+        document.getElementById('resetSave').onclick = () => {
+          if (!confirm('이 브라우저의 게임 진행과 설정을 초기화할까요?')) return;
+          try {
+            localStorage.removeItem('crypt-normal-save-v1');
+            location.reload();
+          } catch (err) {
+            document.getElementById('saveStatus').textContent = '초기화 실패';
+          }
+        };
+        setInterval(() => game.saveLocal(), 10000);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) game.saveLocal(); });
+        window.addEventListener('pagehide', () => game.saveLocal());
         let last = performance.now();
         function loop(now) {
           const dt = Math.min(0.05, (now - last) / 1000);
