@@ -5327,7 +5327,7 @@
             ? '거신의 불꽃은 기사의 심장에 남아 새로운 시대의 불씨가 되었다.'
             : '정화된 불꽃은 피난처의 모닥불로 옮겨져 길 잃은 이들의 귀환을 비추었다.'
         ];
-        ending.body += '\\n\\n' + branchEpilogue.join(' ');
+        ending.body += '\n\n' + branchEpilogue.join(' ');
         this.currentEnding = endingId;
         this.meta.lastEnding = endingId;
         this.meta.unlockedEndings = [...new Set([...this.meta.unlockedEndings, endingId])];
